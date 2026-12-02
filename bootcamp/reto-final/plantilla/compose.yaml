@@ -1,0 +1,49 @@
+# Entorno del reto final "Operación Go-Live". Lo generó ./reto iniciar a partir de tu dominio.
+# Úsalo desde esta carpeta (partida/): docker compose ps, docker compose logs app, ...
+name: reto-__SLUG__
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: __IDENT___app
+      POSTGRES_PASSWORD: __CLAVE__
+      POSTGRES_DB: __IDENT__
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION}
+    image: ${IMAGEN}:${APP_VERSION}
+    environment:
+      DATABASE_URL: postgresql://__IDENT___app:__CLAVE__@${POSTGRES_HOST}:5432/__IDENT__
+    healthcheck: __HEALTHCHECK__
+    depends_on:
+      db:
+        condition: service_healthy
+
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "127.0.0.1:__PUERTO__:80"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - ./marcador:/srv/marcador:ro
+
+  registro:
+    image: registry:3
+    ports:
+      - "127.0.0.1:__PUERTO_REG__:5000"
+    volumes:
+      - registro:/var/lib/registry
+
+volumes:
+  datos:
+  registro:

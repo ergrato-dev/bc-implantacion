@@ -29,6 +29,7 @@ IMAGENES=(
   mendhak/http-https-echo:latest        # semana 7
   restic/rest-server:latest             # semana 6
   restic/restic:latest                  # semana 9
+  restic/restic:0.19.1                  # reto final
   aquasec/trivy:latest                  # semana 8
   ghcr.io/opentofu/opentofu:latest      # semana 10
 )

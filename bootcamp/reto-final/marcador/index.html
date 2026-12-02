@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operación Go-Live — marcador</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --borde:#30363d; --texto:#e6edf3; --tenue:#8b949e; --ok:#3fb950; --xp:#d29922; --acento:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--texto); }
+  main { max-width: 960px; margin: 0 auto; padding: 24px; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:1.6rem; } h1 small { color:var(--tenue); font-weight:400; font-size:.9rem; display:block; }
+  .nivel { text-align:right; } .nivel b { font-size:1.4rem; color:var(--xp); display:block; }
+  .barra { height:18px; background:var(--panel); border:1px solid var(--borde); border-radius:9px; overflow:hidden; margin:16px 0 4px; }
+  .barra div { height:100%; background:linear-gradient(90deg, var(--xp), #f0c74a); transition: width .6s; }
+  .meta { color:var(--tenue); font-size:.85rem; display:flex; justify-content:space-between; }
+  .misiones { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:12px; margin-top:24px; }
+  .mision { background:var(--panel); border:1px solid var(--borde); border-radius:10px; padding:14px; }
+  .mision.ok { border-color: var(--ok); }
+  .mision .cab { display:flex; justify-content:space-between; color:var(--tenue); font-size:.8rem; }
+  .mision h2 { font-size:1rem; margin:6px 0; }
+  .mision .estado { font-size:.85rem; }
+  .mision.ok .estado { color:var(--ok); }
+  .mision.jefe { grid-column: 1 / -1; text-align:center; }
+  .insignias { display:flex; flex-wrap:wrap; gap:8px; margin-top:24px; }
+  .insignias span { background:var(--panel); border:1px solid var(--borde); border-radius:16px; padding:6px 12px; font-size:.9rem; }
+  .vacio { color:var(--tenue); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="dominio">Operación Go-Live<small>esperando estado...</small></h1>
+    <div class="nivel"><span id="xp">0 XP</span><b id="nivel">—</b></div>
+  </header>
+  <div class="barra" role="progressbar" aria-label="Experiencia" aria-valuemin="0" aria-valuemax="1100"><div id="barra" style="width:0"></div></div>
+  <div class="meta"><span id="siguiente"></span><span id="actualizado"></span></div>
+  <section class="misiones" id="misiones" aria-label="Misiones"></section>
+  <section class="insignias" id="insignias" aria-label="Insignias"></section>
+</main>
+<script>
+  // Lee estado.json, que escribe ./reto verificar, y repinta cada 3 s.
+  const $ = (id) => document.getElementById(id);
+  async function pintar() {
+    let e;
+    try { e = await (await fetch('estado.json?' + Date.now())).json(); } catch { return; }
+    $('dominio').innerHTML = '';
+    $('dominio').append('Operación Go-Live — ' + e.dominio, Object.assign(document.createElement('small'), { textContent: e.slug }));
+    $('xp').textContent = e.xp + ' XP';
+    $('nivel').textContent = e.nivel;
+    $('barra').style.width = Math.min(100, e.xp / 1100 * 100) + '%';
+    $('barra').parentElement.setAttribute('aria-valuenow', e.xp);
+    $('siguiente').textContent = e.siguiente ? 'Siguiente nivel a ' + e.siguiente + ' XP' : '¡Nivel máximo!';
+    $('actualizado').textContent = 'Actualizado ' + e.actualizado;
+    $('misiones').replaceChildren(...e.misiones.map((m) => {
+      const d = document.createElement('article');
+      d.className = 'mision' + (m.ok ? ' ok' : '') + (m.n === 9 ? ' jefe' : '');
+      d.innerHTML = '<div class="cab"><span></span><span></span></div><h2></h2><div class="estado"></div>';
+      d.querySelector('.cab span').textContent = 'Misión ' + m.n + ' · ' + m.semana;
+      d.querySelector('.cab span:last-child').textContent = m.xp + ' XP';
+      d.querySelector('h2').textContent = (m.n === 9 ? '👾 ' : '') + m.titulo;
+      d.querySelector('.estado').textContent = m.ok ? '✔ ' + m.insignia + (m.n === 9 && e.rto ? ' · RTO ' + e.rto : '')
+        : (m.pistas ? m.pistas + ' pista(s) usada(s)' : 'Pendiente');
+      return d;
+    }));
+    $('insignias').replaceChildren(...(e.insignias.length ? e.insignias : ['Aún sin insignias: ¡a la primera misión!']).map((t) => {
+      const s = document.createElement('span'); s.textContent = t;
+      if (!e.insignias.length) s.className = 'vacio';
+      return s;
+    }));
+  }
+  pintar(); setInterval(pintar, 3000);
+</script>
+</body>
+</html>

@@ -42,7 +42,10 @@ esa tabla; verifícalo con el agente `rap-trazabilidad-reviewer`.
 
 ## Estado
 
-Semanas 1-10 completas (la 10 es opcional).
+Semanas 1-10 completas (la 10 es opcional). Reto final de trimestre en `bootcamp/reto-final/`
+(formativo, 5 h, semanas 1-8): CLI `reto` en bash que genera un entorno saboteado según el
+dominio del aprendiz. Si cambias la app de referencia o las prácticas 1-8, corre el reto de punta a
+punta con un dominio de prueba. Su solucionario vive en `bc-instructor`.
 
 `referencia/` es la app de referencia (FastAPI + React + PostgreSQL en una sola imagen). Las
 prácticas desde la semana 4 dependen de ella: si cambias endpoints, migraciones o

@@ -1,0 +1,463 @@
+#!/usr/bin/env bash
+# Reto final "Operación Go-Live" — bc-implantacion.
+#
+# Uso (desde bootcamp/reto-final/):
+#   ./reto iniciar "<tu dominio>"   genera tu entorno personalizado (y saboteado)
+#   ./reto verificar                comprueba las misiones pendientes y suma XP
+#   ./reto pista <N>                muestra la siguiente pista de la misión N (cuesta XP)
+#   ./reto estado                   marcador en la terminal
+#   ./reto jefe                     invoca al jefe final (requiere la misión 6)
+#   ./reto informe                  genera informe-<slug>.md con sello para entregar
+#   ./reto sello <informe.md>       comprueba el sello de un informe (instructor)
+#   ./reto borrar                   elimina tu entorno (contenedores, volúmenes, partida/)
+
+set -uo pipefail
+shopt -u patsub_replacement 2>/dev/null || true
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+P="$DIR/partida"            # entorno del aprendiz (ignorado por git)
+E="$P/.reto"                # estado del juego
+REF="$DIR/../../referencia" # app de referencia del bootcamp
+RESTIC_IMG="restic/restic:0.19.1"
+
+TITULOS=("" "Reconocimiento" "Datos del dominio" "Liberación" "Dominio y proxy" \
+  "Configuración y pruebas" "Seguridad y respaldo" "Despliegue con rollback" "Mantenimiento" "Jefe final")
+SEMANAS=("" "S1" "S2" "S4" "S3" "S5" "S6" "S7" "S8" "S1-S8")
+INSIGNIAS=("" "🛰️ Explorador" "🧬 Arquitecto de datos" "📦 Liberador" "🌐 Domador de DNS" \
+  "🩺 Médico de guardia" "🔐 Guardián de secretos" "⏪ Viajero en el tiempo" "🧰 Mecánico" "👾 Matajefes")
+XP_MISION=(0 100 100 100 100 100 100 100 100 200)
+COSTO_PISTA=(0 10 20 40)
+NIVELES=("0 Becario de guardia" "250 Operador" "500 Administrador" "800 SRE" "1000 Guardián del Go-Live")
+
+die() { echo "✋ $*" >&2; exit 1; }
+dc() { (cd "$P" && docker compose "$@"); }
+sql() { dc exec -T db psql -U "$USUARIO" -d "$BD" -qtAX -v ON_ERROR_STOP=1 "$@"; }
+ahora() { date +%s; }
+hora() { date -d "@$1" '+%Y-%m-%d %H:%M' 2>/dev/null || date -r "$1" '+%Y-%m-%d %H:%M'; }
+
+cargar() {
+  [ -f "$E/config" ] || die "No hay partida. Empieza con: ./reto iniciar \"<tu dominio>\""
+  # shellcheck disable=SC1091
+  . "$E/config"
+}
+
+# ---------------------------------------------------------------- utilidades del juego
+pistas_usadas() { cat "$E/pista$1" 2>/dev/null || echo 0; }
+superada() { [ -f "$E/m$1" ]; }
+
+xp_total() {
+  local n xp=0 k
+  for n in 1 2 3 4 5 6 7 8 9; do
+    superada "$n" && xp=$((xp + XP_MISION[n]))
+    for ((k = 1; k <= $(pistas_usadas "$n"); k++)); do xp=$((xp - COSTO_PISTA[k])); done
+  done
+  [ -f "$E/bonus_relampago" ] && xp=$((xp + 50))
+  [ -f "$E/bonus_auditor" ] && xp=$((xp + 50))
+  [ "$xp" -lt 0 ] && xp=0
+  echo "$xp"
+}
+
+nivel() { # $1 xp -> "nombre|xp del siguiente nivel"
+  local i nombre="" sig=""
+  for i in "${!NIVELES[@]}"; do
+    if [ "$1" -ge "${NIVELES[i]%% *}" ]; then nombre="${NIVELES[i]#* }"; sig=""
+    elif [ -z "$sig" ]; then sig="${NIVELES[i]%% *}"; fi
+  done
+  echo "$nombre|$sig"
+}
+
+insignias() {
+  local n sin=0
+  for n in 1 2 3 4 5 6 7 8 9; do superada "$n" && echo "${INSIGNIAS[n]}"; done
+  for n in 1 2 3 4 5 6 7 8 9; do superada "$n" && [ "$(pistas_usadas "$n")" = 0 ] && sin=$((sin + 1)); done
+  [ "$sin" -ge 3 ] && echo "🎯 Francotirador (3 misiones sin pistas)"
+  [ -f "$E/bonus_relampago" ] && echo "⚡ Relámpago (jefe en menos de 10 min)"
+  [ -f "$E/bonus_auditor" ] && echo "🔎 Auditor (auditoría de dependencias)"
+  [ "$(secciones_completas)" = 9 ] && echo "📓 Cronista (bitácora completa)"
+}
+
+palabras() { # palabras de la sección "## Misión N" de la bitácora, sin contar las líneas de guía (">")
+  awk -v n="$1" '/^## /{dentro = ($3 == n); next} dentro && !/^>/ {c += NF} END {print c + 0}' "$P/bitacora.md" 2>/dev/null
+}
+secciones_completas() { local n c=0; for n in 1 2 3 4 5 6 7 8 9; do [ "$(palabras "$n")" -ge 15 ] && c=$((c + 1)); done; echo "$c"; }
+
+json_esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+escribir_estado() { # marcador web: partida/marcador/estado.json
+  local xp nv n sep="" ins
+  xp=$(xp_total); nv=$(nivel "$xp")
+  {
+    printf '{"dominio":"%s","slug":"%s","xp":%s,"nivel":"%s","siguiente":"%s","actualizado":"%s",' \
+      "$(json_esc "$DOMINIO")" "$SLUG" "$xp" "${nv%%|*}" "${nv#*|}" "$(date '+%H:%M:%S')"
+    printf '"misiones":['
+    for n in 1 2 3 4 5 6 7 8 9; do
+      printf '%s{"n":%s,"titulo":"%s","semana":"%s","xp":%s,"ok":%s,"pistas":%s,"insignia":"%s"}' "$sep" "$n" \
+        "${TITULOS[n]}" "${SEMANAS[n]}" "${XP_MISION[n]}" "$(superada "$n" && echo true || echo false)" \
+        "$(pistas_usadas "$n")" "${INSIGNIAS[n]}"
+      sep=","
+    done
+    printf '],"insignias":['; sep=""
+    while IFS= read -r ins; do [ -n "$ins" ] && printf '%s"%s"' "$sep" "$ins" && sep=","; done < <(insignias)
+    printf '],"rto":"%s"}\n' "$(cat "$E/rto" 2>/dev/null)"
+  } > "$P/marcador/estado.json"
+}
+
+barra() { # $1 valor $2 máximo
+  local llenos=$(($1 * 30 / $2)) i s=""
+  [ "$llenos" -lt 0 ] && llenos=0; [ "$llenos" -gt 30 ] && llenos=30
+  for ((i = 0; i < 30; i++)); do if [ "$i" -lt "$llenos" ]; then s+="█"; else s+="░"; fi; done
+  echo "$s"
+}
+
+marcador() {
+  local xp nv sig n marca
+  xp=$(xp_total); nv=$(nivel "$xp"); sig="${nv#*|}"
+  echo
+  echo "  ╔═══════════════ OPERACIÓN GO-LIVE ═══════════════╗"
+  printf '    Dominio: %s (%s)\n' "$DOMINIO" "$SLUG"
+  printf '    Nivel:   %s   XP: %s\n' "${nv%%|*}" "$xp"
+  printf '    %s %s\n' "$(barra "$xp" 1100)" "${sig:+→ siguiente nivel a $sig XP}"
+  echo "  ╚══════════════════════════════════════════════════╝"
+  for n in 1 2 3 4 5 6 7 8 9; do
+    if superada "$n"; then marca="✅"; else marca="⬜"; fi
+    printf '   %s %s. %-26s %-6s pistas: %s\n' "$marca" "$n" "${TITULOS[n]}" "${SEMANAS[n]}" "$(pistas_usadas "$n")"
+  done
+  echo
+  insignias | sed 's/^/   🏅 /'
+  echo "   Marcador web: http://marcador.localhost:$PUERTO"
+  echo
+}
+
+# ---------------------------------------------------------------- huella de la base
+HUELLA_SQL="SELECT format('SELECT %L || ''|'' || count(*) || ''|'' || md5(coalesce(string_agg(t::text, '','' ORDER BY t::text), '''')) FROM %I t', tablename, tablename)
+FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename \gexec"
+huella() { echo "$HUELLA_SQL" | sql | sha256sum | cut -c1-16; }
+
+# ---------------------------------------------------------------- verificaciones
+# Cada mN imprime el motivo y devuelve 1 si la misión aún no está superada.
+bitacora_ok() {
+  [ "$(palabras "$1")" -ge 15 ] || { echo "escribe al menos 15 palabras en la sección 'Misión $1' de bitacora.md"; return 1; }
+}
+
+m1() {
+  grep -q "RESULTADO:" "$P/evidencias/requisitos.txt" 2>/dev/null \
+    || { echo "falta evidencias/requisitos.txt con la salida completa del script de requisitos"; return 1; }
+  bitacora_ok 1
+}
+
+m2() {
+  local f out max
+  f=$(ls "$P"/migraciones/002_*.sql 2>/dev/null | head -1)
+  [ -n "$f" ] || { echo "falta migraciones/002_<tu_entidad>.sql"; return 1; }
+  dc exec -T db dropdb -U "$USUARIO" --if-exists reto_prueba >/dev/null 2>&1
+  dc exec -T db createdb -U "$USUARIO" reto_prueba 2>/dev/null || { echo "la base no responde: docker compose up -d db"; return 1; }
+  if ! out=$(dc exec -T db psql -U "$USUARIO" -d reto_prueba -qtAX -v ON_ERROR_STOP=1 < "$f" 2>&1); then
+    dc exec -T db dropdb -U "$USUARIO" reto_prueba >/dev/null 2>&1
+    echo "tu migración falla en una base vacía: $(echo "$out" | grep -m1 ERROR)"; return 1
+  fi
+  max=$(echo "SELECT format('SELECT count(*) FROM %I', tablename) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'libros' \gexec" \
+    | dc exec -T db psql -U "$USUARIO" -d reto_prueba -qtAX | sort -n | tail -1)
+  dc exec -T db dropdb -U "$USUARIO" reto_prueba >/dev/null 2>&1
+  [ "${max:-0}" -ge 5 ] || { echo "tu migración debe crear una tabla de tu dominio con al menos 5 filas (la más grande tiene ${max:-0})"; return 1; }
+  bitacora_ok 2
+}
+
+app_version() {
+  dc exec -T app python -c "import urllib.request,json;print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/version',timeout=3))['version'])" 2>/dev/null
+}
+
+m3() {
+  dc ps --status running -q app 2>/dev/null | grep -q . || { echo "el contenedor app no está corriendo (mira: docker compose ps -a; docker compose logs app)"; return 1; }
+  [ "$(app_version)" = "1.0.0" ] || { echo "la app no responde la versión 1.0.0 en /api/version"; return 1; }
+  [ "$(sql -c "SELECT count(*) FROM schema_migrations WHERE version LIKE '002\_%'" 2>/dev/null)" = 1 ] \
+    || { echo "la app arrancó, pero tu migración 002 no se aplicó: ¿quedó dentro de la imagen?"; return 1; }
+  bitacora_ok 3
+}
+
+m4() {
+  curl -s --max-time 5 --resolve "$SLUG.localhost:$PUERTO:127.0.0.1" "http://$SLUG.localhost:$PUERTO/api/health" | grep -q '"status":"ok"' \
+    || { echo "http://$SLUG.localhost:$PUERTO/api/health no responde ok a través del proxy"; return 1; }
+  bitacora_ok 4
+}
+
+m5() {
+  local id
+  id=$(dc ps -q app 2>/dev/null)
+  [ "$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$id" 2>/dev/null)" = healthy ] \
+    || { echo "el contenedor app no está 'healthy' (docker compose ps)"; return 1; }
+  grep -q "todas las pruebas pasaron" "$P/evidencias/smoke.txt" 2>/dev/null \
+    || { echo "falta evidencias/smoke.txt con la prueba de humo pasando contra http://$SLUG.localhost:$PUERTO"; return 1; }
+  bitacora_ok 5
+}
+
+restic_pw() { grep '^RESTIC_PASSWORD=' "$P/.env" | cut -d= -f2-; }
+
+m6() {
+  ! grep -qF "$CLAVE" "$P/compose.yaml" || { echo "la contraseña de la base sigue escrita en compose.yaml"; return 1; }
+  [ "$(sql -c "SELECT rolcanlogin AND NOT rolsuper FROM pg_roles WHERE rolname = '$ROL_RESPALDO'" 2>/dev/null)" = t ] \
+    || { echo "falta el rol $ROL_RESPALDO (LOGIN, sin superusuario)"; return 1; }
+  [ "$(sql -c "SELECT has_table_privilege('$ROL_RESPALDO', 'libros', 'SELECT') AND NOT has_table_privilege('$ROL_RESPALDO', 'libros', 'INSERT')")" = t ] \
+    || { echo "$ROL_RESPALDO debe poder leer (SELECT) y no escribir (INSERT)"; return 1; }
+  docker run --rm --user "$(id -u):$(id -g)" -v "$P/respaldos:/r" -e RESTIC_PASSWORD="$(restic_pw)" \
+    "$RESTIC_IMG" --no-cache -r /r/restic snapshots --json 2>/dev/null | grep -q '"id"' \
+    || { echo "no hay ninguna instantánea restic en respaldos/restic (con la contraseña de .env)"; return 1; }
+  bitacora_ok 6
+}
+
+m7() {
+  local tags id
+  tags=$(curl -s --max-time 5 "http://127.0.0.1:$PUERTO_REG/v2/$SLUG/tags/list")
+  echo "$tags" | grep -q '"1.0.0"' && echo "$tags" | grep -q '"1.0.1"' \
+    || { echo "el registro localhost:$PUERTO_REG debe tener $SLUG:1.0.0 y $SLUG:1.0.1"; return 1; }
+  id=$(dc ps -q app 2>/dev/null)
+  [ "$(docker inspect --format '{{.Config.Image}}' "$id" 2>/dev/null)" = "localhost:$PUERTO_REG/$SLUG:1.0.0" ] \
+    || { echo "la app debe correr la imagen localhost:$PUERTO_REG/$SLUG:1.0.0 (rollback)"; return 1; }
+  [ "$(app_version)" = "1.0.0" ] || { echo "la app restaurada no responde"; return 1; }
+  [ "$(sql -c "SELECT count(*) FROM schema_migrations WHERE version LIKE '003\_%'")" = 0 ] \
+    || { echo "la migración 003 quedó aplicada"; return 1; }
+  bitacora_ok 7
+}
+
+m8() {
+  local id cfg r="$P/runbook.md" s
+  id=$(dc ps -q app 2>/dev/null)
+  cfg=$(docker inspect --format '{{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' "$id" 2>/dev/null)
+  [ "$cfg" = " " ] && cfg=""
+  [ "$cfg" = "$LOG_SIZE $LOG_FILES" ] || { echo "la app debe rotar logs con max-size $LOG_SIZE y max-file $LOG_FILES (tiene: ${cfg:-nada})"; return 1; }
+  [ -f "$r" ] || { echo "falta runbook.md"; return 1; }
+  for s in síntoma verificación acciones escalamiento cierre; do
+    grep -qi "^#.*$s" "$r" || { echo "a runbook.md le falta la sección '$s'"; return 1; }
+  done
+  grep -qiF -e "$SLUG" -e "$DOMINIO" "$r" || { echo "runbook.md debe hablar de tu sistema ($DOMINIO)"; return 1; }
+  [ "$(wc -w < "$r")" -ge 80 ] || { echo "runbook.md es muy corto (mínimo 80 palabras)"; return 1; }
+  bitacora_ok 8
+}
+
+m9() {
+  [ -f "$E/jefe_huella" ] || { echo "aún no invocas al jefe: ./reto jefe"; return 1; }
+  [ "$(huella 2>/dev/null)" = "$(cat "$E/jefe_huella")" ] \
+    || { echo "la huella de la base no coincide con la de antes del ataque: restaura tu respaldo"; return 1; }
+  bitacora_ok 9
+}
+
+verificar() {
+  cargar
+  local n motivo dur
+  echo
+  for n in 1 2 3 4 5 6 7 8 9; do
+    if superada "$n"; then printf '  ✅ %s. %s\n' "$n" "${TITULOS[n]}"; continue; fi
+    if motivo=$("m$n"); then
+      ahora > "$E/m$n"
+      printf '  🎉 %s. %s — ¡superada! +%s XP  %s\n' "$n" "${TITULOS[n]}" "${XP_MISION[n]}" "${INSIGNIAS[n]}"
+      if [ "$n" = 9 ]; then
+        dur=$(( $(cat "$E/m9") - $(cat "$E/jefe_inicio") ))
+        echo "$((dur / 60)) min $((dur % 60)) s" > "$E/rto"
+        [ "$dur" -lt 600 ] && touch "$E/bonus_relampago"
+      fi
+    else
+      printf '  ⬜ %s. %s — %s\n' "$n" "${TITULOS[n]}" "$motivo"
+    fi
+  done
+  if [ ! -f "$E/bonus_auditor" ] && grep -qi "vulnerab" "$P/evidencias/auditoria.txt" 2>/dev/null; then
+    touch "$E/bonus_auditor"; echo "  🔎 Bonus Auditor: +50 XP"
+  fi
+  escribir_estado
+  marcador
+}
+
+# ---------------------------------------------------------------- comandos
+reemplazar() { # $1 archivo, luego pares TOKEN valor
+  local f="$1" c; shift; c=$(cat "$f")
+  while [ $# -gt 0 ]; do c=${c//"$1"/"$2"}; shift 2; done
+  printf '%s\n' "$c" > "$f"
+}
+
+iniciar() {
+  local dominio="${1:-}"
+  [ -n "$dominio" ] || die 'Uso: ./reto iniciar "<tu dominio>"   (el que te asignó el instructor)'
+  [ -d "$P" ] && die "Ya tienes una partida en $P. Para empezar de cero: ./reto borrar"
+  command -v docker >/dev/null || die "Necesitas Docker"
+  docker compose version >/dev/null 2>&1 || die "Necesitas Docker Compose v2"
+
+  local slug ident seed v3 v4 v5 v7 v8 puerto clave restic_clave
+  slug=$(printf '%s' "$dominio" | sed 'y/ÁÉÍÓÚÜÑáéíóúüñ/AEIOUUNaeiouun/' | tr '[:upper:]' '[:lower:]' \
+    | LC_ALL=C tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//' | cut -c1-20 | sed 's/-*$//')
+  [ -n "$slug" ] || die "El dominio debe tener letras o números"
+  case "$slug" in [0-9]*) slug="d-$slug" ;; esac
+  ident=${slug//-/_}
+  seed=$(printf '%s' "$slug" | cksum | cut -d' ' -f1)
+  v3=$((seed % 3)); v4=$((seed / 3 % 3)); v5=$((seed / 9 % 3)); v7=$((seed / 27 % 3)); v8=$((seed / 81 % 3))
+  puerto=$((8100 + seed % 800))
+  clave=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  restic_clave=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+
+  local log_sizes=(10m 5m 20m) log_files=(3 5 2)
+  local incidentes=("la app responde 503 en /api/health" "el proxy devuelve 502 Bad Gateway" "el disco del servidor está al 95 %")
+
+  mkdir -p "$P"/{caddy,marcador,migraciones,evidencias,respaldos,entrega-1.0.1} "$E"
+  cp "$DIR/plantilla/compose.yaml" "$DIR/plantilla/Dockerfile" "$DIR/plantilla/bitacora.md" "$P/"
+  cp "$DIR/plantilla/Caddyfile" "$P/caddy/"
+  cp "$DIR/marcador/index.html" "$P/marcador/"
+  cp "$DIR/plantilla/003_mejora_v$v7.sql" "$P/entrega-1.0.1/003_mejora.sql"
+
+  # Sabotajes elegidos por la semilla del dominio: cada aprendiz recibe su propia combinación.
+  local host="$slug.localhost" upstream="app:8000" base="reto-base:1" destino="./migrations/" pghost=db hc
+  case $v4 in 0) upstream="app:8080" ;; 1) host="$slug.locahost" ;; 2) upstream="aplicacion:8000" ;; esac
+  case $v3 in 0) destino="./migraciones/" ;; 1) base="reto-base:lastest" ;; 2) pghost=localhost ;; esac
+  case $v5 in
+    0) hc='{ disable: true }' ;;
+    1) hc='{ test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/api/health"], interval: 10s }' ;;
+    2) hc="{ test: [\"CMD\", \"python\", \"-c\", \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/salud')\"], interval: 10s }" ;;
+  esac
+
+  reemplazar "$P/compose.yaml" __SLUG__ "$slug" __IDENT__ "$ident" __CLAVE__ "$clave" __PUERTO__ "$puerto" \
+    __PUERTO_REG__ $((puerto + 1000)) __HEALTHCHECK__ "$hc"
+  reemplazar "$P/caddy/Caddyfile" __HOST__ "$host" __UPSTREAM__ "$upstream"
+  reemplazar "$P/Dockerfile" __BASE__ "$base" __DESTINO__ "$destino"
+  reemplazar "$P/bitacora.md" __DOMINIO__ "$dominio"
+  printf 'APP_VERSION=1.0.0\nIMAGEN=%s\nPOSTGRES_HOST=%s\nRESTIC_PASSWORD=%s\n' "$slug" "$pghost" "$restic_clave" > "$P/.env"
+
+  {
+    printf 'DOMINIO=%q\nSLUG=%q\nBD=%q\nUSUARIO=%q\nCLAVE=%q\n' "$dominio" "$slug" "$ident" "${ident}_app" "$clave"
+    printf 'PUERTO=%q\nPUERTO_REG=%q\nROL_RESPALDO=%q\n' "$puerto" $((puerto + 1000)) "respaldo_$ident"
+    printf 'LOG_SIZE=%q\nLOG_FILES=%q\nINICIO=%q\n' "${log_sizes[v8]}" "${log_files[v8]}" "$(ahora)"
+  } > "$E/config"
+  cargar
+
+  cat > "$P/ficha.md" <<EOF
+# Ficha de misión — $DOMINIO
+
+| Dato | Valor |
+|---|---|
+| Dominio | $DOMINIO |
+| Identificador (slug) | \`$SLUG\` |
+| Base de datos | \`$BD\` |
+| Usuario dueño de la base | \`$USUARIO\` |
+| Contraseña de la base | está en \`compose.yaml\` (misión 6: sácala de ahí) |
+| Tu app a través del proxy | http://$SLUG.localhost:$PUERTO |
+| Marcador web | http://marcador.localhost:$PUERTO |
+| Registro de imágenes | \`localhost:$PUERTO_REG\` |
+| Rol de respaldo (misión 6) | \`$ROL_RESPALDO\` |
+| Repositorio restic (misión 6) | \`respaldos/restic\` (contraseña: \`RESTIC_PASSWORD\` en \`.env\`) |
+| Rotación de logs (misión 8) | \`max-size: $LOG_SIZE\`, \`max-file: $LOG_FILES\` |
+| Incidente del runbook (misión 8) | ${incidentes[v8]} |
+EOF
+
+  echo "⏳ Construyendo la imagen base desde la app de referencia (la primera vez tarda unos minutos)..."
+  docker build -q -t reto-base:1 "$REF" >/dev/null || die "No se pudo construir la imagen base"
+  echo "⏳ Levantando base de datos, proxy y registro..."
+  dc up -d --wait db proxy registro >/dev/null 2>&1 || die "No se pudo levantar el entorno: revisa 'docker compose ps' dentro de partida/"
+  escribir_estado
+
+  cat <<EOF
+
+  🚨 OPERACIÓN GO-LIVE — $DOMINIO
+  Mañana sale a producción el sistema de $DOMINIO y el equipo anterior dejó el servidor
+  a medio configurar... y con varias trampas. Tienes 5 horas.
+
+  Tu entorno:     partida/   (empieza por partida/ficha.md)
+  Misiones:       misiones/01-reconocimiento.md ... misiones/09-jefe-final.md
+  Marcador web:   http://marcador.localhost:$PUERTO
+  Al terminar cada misión:  ./reto verificar
+
+EOF
+}
+
+pista() {
+  cargar
+  local n="${1:-}" usadas sig f r
+  [[ "$n" =~ ^[1-9]$ ]] || die "Uso: ./reto pista <1-9>"
+  superada "$n" && die "La misión $n ya está superada"
+  usadas=$(pistas_usadas "$n"); sig=$((usadas + 1))
+  [ "$sig" -le 3 ] || die "Ya viste las 3 pistas de la misión $n. Pregunta al instructor."
+  f=$(ls "$DIR"/misiones/0"$n"-*.md)
+  printf 'La pista %s de la misión %s cuesta %s XP. ¿La quieres? [s/N] ' "$sig" "$n" "${COSTO_PISTA[sig]}"
+  read -r r; [ "$r" = s ] || [ "$r" = S ] || exit 0
+  echo "$sig" > "$E/pista$n"
+  echo
+  awk -v k="### Pista $sig" '$0 == k {p = 1; next} /^##/ {p = 0} p' "$f"
+  escribir_estado
+}
+
+jefe() {
+  cargar
+  superada 6 || die "El jefe solo aparece cuando tienes respaldo (misión 6 superada)."
+  superada 9 && die "Ya venciste al jefe."
+  huella > "$E/jefe_huella" || die "La base no responde"
+  ahora > "$E/jefe_inicio"
+  echo "SELECT format('TRUNCATE %I CASCADE', tablename) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations' \gexec" \
+    | sql >/dev/null
+  cat <<EOF
+
+  👾👾👾  EL JEFE HA LLEGADO  👾👾👾
+  $(hora "$(cat "$E/jefe_inicio")") — Un script mal escrito vació todas las tablas de $DOMINIO.
+  La app sigue arriba... sirviendo listas vacías. El reloj del RTO ya corre.
+  Restaura desde tu respaldo restic y corre ./reto verificar.
+  (Menos de 10 minutos = insignia ⚡ Relámpago)
+
+EOF
+}
+
+sellar() { sed '/^Sello: /d' "$1" | sha256sum | cut -c1-32; }
+
+informe() {
+  cargar
+  local f="$DIR/informe-$SLUG.md" n xp vol
+  xp=$(xp_total)
+  vol=$(docker volume inspect --format '{{.CreatedAt}}' "reto-${SLUG}_datos" 2>/dev/null)
+  {
+    echo "# Informe Operación Go-Live — $DOMINIO"
+    echo
+    echo "- Slug: \`$SLUG\`"
+    echo "- Inicio: $(hora "$INICIO") · Informe: $(hora "$(ahora)")"
+    echo "- XP: $xp · Nivel: $(nivel "$xp" | cut -d'|' -f1)"
+    echo "- RTO del jefe: $(cat "$E/rto" 2>/dev/null || echo 'sin vencer')"
+    echo "- Huella de la base: $(huella 2>/dev/null || echo 'base detenida')"
+    echo "- Volumen de datos creado: $vol"
+    echo
+    echo "| # | Misión | Semana | Superada | Pistas |"
+    echo "|---|---|---|---|---|"
+    for n in 1 2 3 4 5 6 7 8 9; do
+      echo "| $n | ${TITULOS[n]} | ${SEMANAS[n]} | $(superada "$n" && hora "$(cat "$E/m$n")" || echo '—') | $(pistas_usadas "$n") |"
+    done
+    echo
+    echo "## Insignias"
+    echo
+    insignias | sed 's/^/- /'
+    echo
+    sed 's/^## /### /; s/^# /## /' "$P/bitacora.md"
+    echo
+  } > "$f"
+  echo "Sello: $(sellar "$f")" >> "$f"
+  echo "📄 Informe listo: $f — entrégalo al instructor."
+}
+
+sello() {
+  local f="${1:-}"
+  [ -f "$f" ] || die "Uso: ./reto sello <informe.md>"
+  if grep -q "^Sello: $(sellar "$f")$" "$f"; then echo "✅ Sello válido: el informe no se editó después de generarse."
+  else echo "❌ Sello inválido: el informe se modificó a mano."; exit 1; fi
+}
+
+borrar() {
+  cargar
+  local r
+  printf 'Esto borra contenedores, volúmenes y la carpeta partida/ de %s. ¿Seguro? [s/N] ' "$DOMINIO"
+  read -r r; [ "$r" = s ] || [ "$r" = S ] || exit 0
+  dc down -v --remove-orphans >/dev/null 2>&1
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "(^|/)$SLUG:" | xargs -r docker image rm >/dev/null
+  rm -rf "$P"
+  echo "Partida eliminada."
+}
+
+case "${1:-}" in
+  iniciar) shift; iniciar "$*" ;;
+  verificar) verificar ;;
+  pista) pista "${2:-}" ;;
+  estado) cargar; escribir_estado; marcador ;;
+  jefe) jefe ;;
+  informe) informe ;;
+  sello) sello "${2:-}" ;;
+  borrar) borrar ;;
+  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

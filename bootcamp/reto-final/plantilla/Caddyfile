@@ -1,0 +1,14 @@
+{
+	auto_https off
+}
+
+# Tu sistema, publicado con nombre propio.
+http://__HOST__ {
+	reverse_proxy __UPSTREAM__
+}
+
+# Marcador del reto (no lo toques).
+http://marcador.localhost {
+	root * /srv/marcador
+	file_server
+}

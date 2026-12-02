@@ -66,6 +66,9 @@ validado por otro equipo que lo instala desde cero siguiendo solo el documento.
 
 **Total: 153 horas** (17h/semana: 12h Ambiente de Formación + 5h Trabajo Autónomo) + 17h opcionales.
 
+**Reto final de trimestre:** [🚨 Operación Go-Live](bootcamp/reto-final/README.md) — reto individual y
+formativo de 5 horas, gamificado, que repasa las semanas 1 a 8 sobre el dominio de cada aprendiz.
+
 Cada semana sigue la estructura:
 
 ```
