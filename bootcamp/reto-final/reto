@@ -10,6 +10,7 @@
 #   ./reto informe                  genera informe-<slug>.md con sello para entregar
 #   ./reto sello <informe.md>       comprueba el sello de un informe (instructor)
 #   ./reto borrar                   elimina tu entorno (contenedores, volúmenes, partida/)
+#   ./reto empaquetar <archivo.tar> imágenes del reto en un archivo para repartir sin Internet
 
 set -uo pipefail
 shopt -u patsub_replacement 2>/dev/null || true
@@ -343,8 +344,10 @@ iniciar() {
 | Incidente del runbook (misión 8) | ${incidentes[v8]} |
 EOF
 
-  echo "⏳ Construyendo la imagen base desde la app de referencia (la primera vez tarda unos minutos)..."
-  docker build -q -t reto-base:1 "$REF" >/dev/null || die "No se pudo construir la imagen base"
+  if ! docker image inspect reto-base:1 >/dev/null 2>&1; then   # ya cargada desde el USB: no hace falta Internet
+    echo "⏳ Construyendo la imagen base desde la app de referencia (la primera vez tarda unos minutos)..."
+    docker build -q -t reto-base:1 "$REF" >/dev/null || die "No se pudo construir la imagen base (¿sin Internet? carga el paquete del instructor: docker load -i reto-final.tar)"
+  fi
   echo "⏳ Levantando base de datos, proxy y registro..."
   dc up -d --wait db proxy registro >/dev/null 2>&1 || die "No se pudo levantar el entorno: revisa 'docker compose ps' dentro de partida/"
   escribir_estado
@@ -396,6 +399,17 @@ jefe() {
   (Menos de 10 minutos = insignia ⚡ Relámpago)
 
 EOF
+}
+
+IMAGENES_RETO=(reto-base:1 postgres:17-alpine caddy:2-alpine registry:3 "$RESTIC_IMG")
+
+empaquetar() { # plan B sin Internet: todo lo que el reto necesita, en un archivo para USB
+  local f="${1:-}"
+  [ -n "$f" ] || die "Uso: ./reto empaquetar <archivo.tar>"
+  docker build -q -t reto-base:1 "$REF" >/dev/null || die "No se pudo construir la imagen base"
+  local i; for i in "${IMAGENES_RETO[@]:1}"; do docker pull -q "$i" >/dev/null || die "No se pudo descargar $i"; done
+  docker save -o "$f" "${IMAGENES_RETO[@]}" || die "No se pudo guardar $f"
+  echo "📦 $f ($(du -h "$f" | cut -f1)). En cada equipo, sin Internet: docker load -i $f"
 }
 
 sellar() { sed '/^Sello: /d' "$1" | sha256sum | cut -c1-32; }
@@ -459,5 +473,6 @@ case "${1:-}" in
   informe) informe ;;
   sello) sello "${2:-}" ;;
   borrar) borrar ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+  empaquetar) empaquetar "${2:-}" ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

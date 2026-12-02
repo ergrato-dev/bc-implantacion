@@ -31,6 +31,16 @@ conoces de trimestres anteriores.
 - Las imágenes del bootcamp precargadas (`bash scripts/precargar-imagenes.sh` desde la raíz del repo).
 - Haber hecho las prácticas de las semanas 1 a 8: el reto las reutiliza.
 
+### Sin Internet en el aula
+
+El reto funciona sin red si el instructor reparte el paquete del reto (USB o carpeta compartida):
+
+```bash
+docker load -i reto-final.tar   # una vez por equipo; luego ./reto iniciar no descarga nada
+```
+
+Solo el bonus de la misión 8 (auditoría de dependencias) necesita Internet.
+
 ## 🚀 Empezar
 
 ```bash
