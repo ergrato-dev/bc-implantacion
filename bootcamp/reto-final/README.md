@@ -6,6 +6,9 @@
 > medio configurar y con varias trampas escondidas. Tienes **5 horas** para dejarlo en
 > producción, protegido y documentado... y para sobrevivir al jefe final.
 
+🎬 **Presentación para el arranque:** abre [`presentacion.html`](presentacion.html) en el navegador
+(flechas para avanzar, `F` pantalla completa).
+
 Reto **individual** y **formativo** de cierre de trimestre. Repasa las semanas 1 a 8 sobre un
 entorno Docker que se genera a partir de tu dominio: el que te asignó el instructor y que ya
 conoces de trimestres anteriores.

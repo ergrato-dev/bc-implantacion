@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operación Go-Live — presentación</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --borde:#30363d; --texto:#e6edf3; --tenue:#8b949e; --ok:#3fb950; --xp:#d29922; --acento:#58a6ff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--texto); font-family: system-ui, sans-serif; }
+  section { display:none; position:absolute; inset:0; padding:6vh 8vw; flex-direction:column; justify-content:center; gap:2.5vh; font-size:clamp(16px, 2.2vw, 30px); }
+  section.activa { display:flex; }
+  h1 { font-size:3.2em; margin:0; } h2 { font-size:2em; margin:0; color:var(--xp); }
+  p, ul, ol { margin:0; } li { margin:.4em 0; }
+  .etq { color:var(--acento); text-transform:uppercase; letter-spacing:.1em; font-size:.8em; }
+  .grande { font-size:1.15em; line-height:1.5; } .tenue { color:var(--tenue); }
+  b { color:var(--xp); font-weight:600; }
+  code { background:var(--panel); border:1px solid var(--borde); border-radius:6px; padding:.05em .35em; font-size:.9em; }
+  .pasos { display:grid; grid-template-columns:repeat(2, 1fr); gap:1.2em; }
+  .pasos div, .tarjeta { background:var(--panel); border:1px solid var(--borde); border-radius:12px; padding:.9em 1.1em; line-height:1.5; }
+  .pasos span { display:block; color:var(--tenue); margin-top:.4em; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:1.2em; } .cols.tres { grid-template-columns:repeat(3, 1fr); text-align:center; }
+  .cita { font-style:italic; }
+  table { border-collapse:collapse; font-size:.85em; } td, th { padding:.3em 1.2em .3em 0; text-align:left; border-bottom:1px solid var(--borde); }
+  th { color:var(--tenue); font-weight:400; } tr.jefe td { color:var(--xp); font-weight:600; }
+  .niveles { list-style:none; padding:0; } .niveles span { display:inline-block; width:3.5em; color:var(--xp); font-weight:600; }
+  .chips { display:flex; flex-wrap:wrap; gap:.5em; align-content:flex-start; font-size:.75em; }
+  .chips span { background:var(--panel); border:1px solid var(--borde); border-radius:1em; padding:.3em .8em; } .chips .oro { border-color:var(--xp); }
+  footer { position:fixed; bottom:2vh; left:0; right:0; display:flex; justify-content:space-between; padding:0 8vw; color:var(--tenue); font-size:14px; }
+  .barra { position:fixed; top:0; left:0; height:4px; background:var(--xp); transition:width .3s; }
+</style>
+</head>
+<body>
+<div class="barra" id="barra"></div>
+<main>
+<section>
+<p class="etq">Reto final de trimestre · Implantación del Software</p>
+<h1>🚨 Operación Go-Live</h1>
+<p class="grande">Mañana sale a producción el sistema de <b>tu dominio</b>.<br>El equipo anterior dejó el servidor a medio configurar… y con trampas.</p>
+<p class="tenue">5 horas · individual · formativo</p>
+</section>
+<section>
+<h2>Tu misión</h2>
+<ul class="grande">
+<li>Dejar tu sistema <b>en producción</b>: construido, publicado con nombre, sano y probado</li>
+<li><b>Protegido</b>: secretos fuera del código, rol de solo lectura, respaldo cifrado</li>
+<li><b>Mantenible</b>: rollback, logs con rotación, runbook</li>
+<li>Y sobrevivir al <b>jefe final</b> 👾</li>
+</ul>
+<p class="tenue">Todo lo que viste de la semana 1 a la 8, en una sola noche de go-live.</p>
+</section>
+<section>
+<h2>Cómo se juega</h2>
+<div class="pasos">
+<div><code>./reto iniciar "Mi dominio"</code><span>Crea tu entorno en <code>partida/</code></span></div>
+<div><code>cat partida/ficha.md</code><span>Tus datos: base, usuario, puertos…</span></div>
+<div><code>misiones/0N-*.md</code><span>Lee la misión y resuélvela</span></div>
+<div><code>./reto verificar</code><span>Revisa tu entorno real y suma XP</span></div>
+</div>
+<p class="tenue">Repite: leer → resolver → verificar. El marcador web se actualiza solo.</p>
+</section>
+<section>
+<h2>Tu entorno es único</h2>
+<p class="grande">Tu dominio decide los nombres, los puertos… <b>y qué trampas te tocan</b>.</p>
+<div class="cols">
+<div class="tarjeta"><b>Veterinaria</b><br>proxy al puerto equivocado<br>healthcheck apagado<br>base en <code>localhost</code></div>
+<div class="tarjeta"><b>Óptica</b><br>nombre de sitio mal escrito<br>healthcheck con <code>curl</code><br>imagen base que no existe</div>
+</div>
+<p class="tenue">Copiar los comandos de tu vecino no pasa las verificaciones.</p>
+</section>
+<section>
+<h2>Las misiones</h2>
+<table>
+<tr><th>#</th><th>Misión</th><th>Semana</th><th>XP</th></tr>
+<tr><td>1</td><td>Reconocimiento</td><td>1</td><td>100</td></tr>
+<tr><td>2</td><td>Datos del dominio</td><td>2</td><td>100</td></tr>
+<tr><td>3</td><td>Liberación</td><td>4</td><td>100</td></tr>
+<tr><td>4</td><td>Dominio y proxy</td><td>3</td><td>100</td></tr>
+<tr><td>5</td><td>Configuración y pruebas</td><td>5</td><td>100</td></tr>
+<tr><td>6</td><td>Seguridad y respaldo</td><td>6</td><td>100</td></tr>
+<tr><td>7</td><td>Despliegue con rollback</td><td>7</td><td>100</td></tr>
+<tr><td>8</td><td>Mantenimiento</td><td>8</td><td>100</td></tr>
+<tr class="jefe"><td>👾</td><td>Jefe final</td><td>1-8</td><td>200</td></tr>
+</table>
+</section>
+<section>
+<h2>Pistas: úsalas sin miedo</h2>
+<p class="grande"><code>./reto pista 3</code></p>
+<div class="cols tres">
+<div class="tarjeta"><b>Pista 1</b><br>−10 XP<br><span class="tenue">por dónde mirar</span></div>
+<div class="tarjeta"><b>Pista 2</b><br>−20 XP<br><span class="tenue">qué está mal</span></div>
+<div class="tarjeta"><b>Pista 3</b><br>−40 XP<br><span class="tenue">casi la solución</span></div>
+</div>
+<p class="tenue">Atascarse 30 minutos cuesta más que una pista. El objetivo es avanzar.</p>
+</section>
+<section>
+<h2>Niveles e insignias</h2>
+<div class="cols">
+<div><ol class="niveles">
+<li><span>0</span> Becario de guardia</li><li><span>250</span> Operador</li><li><span>500</span> Administrador</li><li><span>800</span> SRE</li><li><span>1000</span> Guardián del Go-Live</li>
+</ol></div>
+<div class="chips">
+<span>🛰️ Explorador</span><span>🧬 Arquitecto de datos</span><span>📦 Liberador</span><span>🌐 Domador de DNS</span><span>🩺 Médico de guardia</span><span>🔐 Guardián de secretos</span><span>⏪ Viajero en el tiempo</span><span>🧰 Mecánico</span><span>👾 Matajefes</span>
+<span class="oro">🎯 Francotirador</span><span class="oro">⚡ Relámpago +50</span><span class="oro">🔎 Auditor +50</span><span class="oro">📓 Cronista</span>
+</div></div>
+</section>
+<section>
+<h2>👾 El jefe final</h2>
+<p class="grande">Cuando tengas respaldo (misión 6): <code>./reto jefe</code></p>
+<ul class="grande">
+<li>Un script equivocado <b>vacía todas tus tablas</b></li>
+<li>Arranca el reloj del <b>RTO</b></li>
+<li>Restaura desde restic hasta que la <b>huella</b> sea idéntica</li>
+<li>Menos de 10 minutos = ⚡ <b>Relámpago</b></li>
+</ul>
+<p class="tenue">Pregunta antes de invocarlo: ¿tu último respaldo tiene los datos de hoy?</p>
+</section>
+<section>
+<h2>La bitácora</h2>
+<p class="grande">Cada misión exige <b>15 palabras tuyas</b> en <code>partida/bitacora.md</code>.</p>
+<div class="tarjeta cita">“Creé la tabla <b>mascotas</b> porque es lo que atiende la veterinaria… la trampa era que la app buscaba la base en <code>localhost</code> y dentro de Compose se llama <code>db</code>.”</div>
+<p class="tenue">Con datos de tu dominio, con tus palabras. Sin bitácora, la misión no cuenta.</p>
+</section>
+<section>
+<h2>Agenda</h2>
+<table>
+<tr><td>0:00</td><td>Arranque, ficha y marcador</td></tr>
+<tr><td>0:15</td><td>Misiones 1 y 2</td></tr>
+<tr><td>1:15</td><td>Misiones 3, 4 y 5</td></tr>
+<tr><td>2:30</td><td>☕ Pausa</td></tr>
+<tr><td>2:45</td><td>Misiones 6 y 7</td></tr>
+<tr><td>4:00</td><td>Misión 8</td></tr>
+<tr><td>4:30</td><td>👾 Jefe final</td></tr>
+<tr><td>4:50</td><td>Informe y entrega</td></tr>
+</table>
+</section>
+<section>
+<h2>Reglas y entrega</h2>
+<ul class="grande">
+<li>Individual: conversar ideas sí, trabajar en el entorno de otro no</li>
+<li>Datos sintéticos de tu dominio, nunca personales</li>
+<li>No edites <code>partida/.reto/</code> ni el bloque del marcador</li>
+<li>Al final: <code>./reto informe</code> y entregas <code>informe-&lt;slug&gt;.md</code> <b>sin editarlo</b> (lleva sello)</li>
+</ul>
+<p class="tenue">Es formativo: no suma nota, muestra qué reforzar antes del gate de la semana 9.</p>
+</section>
+<section>
+<h1>¿Listos?</h1>
+<p class="grande"><code>cd bootcamp/reto-final</code><br><code>./reto iniciar "Mi dominio"</code></p>
+<p class="tenue">Primero, una demo de 5 minutos.</p>
+</section>
+</main>
+<footer><span>← → o espacio para avanzar · F pantalla completa</span><span id="num"></span></footer>
+<script>
+  // Diapositivas: flechas, espacio, clic o #N en la URL. Sin dependencias.
+  const s = document.querySelectorAll('section');
+  let i = 0;
+  function ir(n) {
+    i = Math.max(0, Math.min(s.length - 1, n));
+    s.forEach((x, k) => x.classList.toggle('activa', k === i));
+    document.getElementById('num').textContent = (i + 1) + ' / ' + s.length;
+    document.getElementById('barra').style.width = ((i + 1) / s.length * 100) + '%';
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) ir(i + 1);
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) ir(i - 1);
+    else if (e.key === 'Home') ir(0);
+    else if (e.key === 'End') ir(s.length - 1);
+    else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  });
+  addEventListener('click', (e) => ir(e.clientX > innerWidth / 3 ? i + 1 : i - 1));
+  ir((parseInt(location.hash.slice(1)) || 1) - 1);
+</script>
+</body>
+</html>
