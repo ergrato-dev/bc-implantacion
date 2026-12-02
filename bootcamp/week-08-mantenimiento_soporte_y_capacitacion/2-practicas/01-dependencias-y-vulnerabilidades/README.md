@@ -73,7 +73,7 @@ La imagen completa, con Trivy:
 ```bash
 docker build -t biblioteca:auditoria .
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
-  aquasec/trivy image --severity HIGH,CRITICAL --ignore-unfixed biblioteca:auditoria
+  aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL --ignore-unfixed biblioteca:auditoria
 ```
 
 - [ ] ¿Trivy encontró algo que `pip-audit` no? Anota paquete, versión instalada y corregida.
@@ -95,7 +95,7 @@ Reconstruye, vuelve a escanear con Trivy y ejecuta la prueba de humo:
 ```bash
 docker build -t biblioteca:auditoria .
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
-  aquasec/trivy image --severity HIGH,CRITICAL --ignore-unfixed biblioteca:auditoria
+  aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL --ignore-unfixed biblioteca:auditoria
 cp .env.example .env && APP_VERSION=auditoria docker compose up -d --no-build --wait
 bash scripts/smoke-test.sh && docker compose down
 ```

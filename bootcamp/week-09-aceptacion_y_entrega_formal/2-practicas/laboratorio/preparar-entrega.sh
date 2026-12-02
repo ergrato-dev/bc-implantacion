@@ -20,7 +20,7 @@ trap 'rm -f "$volcado"' EXIT
 
 restic_() {   # restic en un contenedor, con los permisos de tu usuario sobre entrega/restic
   docker run --rm -i --user "$(id -u):$(id -g)" -e RESTIC_PASSWORD="$clave" \
-    -v "$PWD/entrega/restic:/repo" restic/restic -r /repo --no-cache "$@"
+    -v "$PWD/entrega/restic:/repo" restic/restic:0.19.1 -r /repo --no-cache "$@"
 }
 
 docker compose exec -T db pg_dump -U biblioteca -Fc biblioteca > "$volcado"

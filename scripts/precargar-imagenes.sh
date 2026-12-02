@@ -26,12 +26,11 @@ IMAGENES=(
   python:3.13-slim                      # construcción de la app; pip-audit y Ansible (8, 10)
   registry:3                            # semana 7
   louislam/uptime-kuma:2                # semana 7
-  mendhak/http-https-echo:latest        # semana 7
-  restic/rest-server:latest             # semana 6
-  restic/restic:latest                  # semana 9
-  restic/restic:0.19.1                  # reto final
-  aquasec/trivy:latest                  # semana 8
-  ghcr.io/opentofu/opentofu:latest      # semana 10
+  mendhak/http-https-echo:42            # semana 7
+  restic/rest-server:0.14.0             # semana 6
+  restic/restic:0.19.1                  # semana 9 y reto final
+  aquasec/trivy:0.76.2                  # semana 8
+  ghcr.io/opentofu/opentofu:1.13.10     # semana 10
 )
 
 guardar=""

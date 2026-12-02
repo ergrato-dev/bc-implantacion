@@ -30,7 +30,7 @@ tofu() {
   docker run --rm -it --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)" \
     -e HOME=/iac/.home -e TF_VAR_postgres_password \
     -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/iac" -w /iac \
-    ghcr.io/opentofu/opentofu:latest "$@"
+    ghcr.io/opentofu/opentofu:1.13.10 "$@"
 }
 tofu version
 ```

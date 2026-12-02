@@ -108,9 +108,9 @@ el repositorio `restic/` y `huella.txt`:
 3. Ver la instantánea más reciente y extraer el volcado:
 
    ```bash
-   docker run --rm -e RESTIC_PASSWORD -v "$ENTREGA/restic:/repo:ro" restic/restic \
+   docker run --rm -e RESTIC_PASSWORD -v "$ENTREGA/restic:/repo:ro" restic/restic:0.19.1 \
      -r /repo --no-cache --no-lock snapshots --latest 1
-   docker run --rm -e RESTIC_PASSWORD -v "$ENTREGA/restic:/repo:ro" restic/restic \
+   docker run --rm -e RESTIC_PASSWORD -v "$ENTREGA/restic:/repo:ro" restic/restic:0.19.1 \
      -r /repo --no-cache --no-lock dump latest biblioteca.dump > biblioteca.dump
    ```
 

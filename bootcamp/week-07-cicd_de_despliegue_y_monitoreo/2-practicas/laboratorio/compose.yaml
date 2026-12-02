@@ -57,7 +57,7 @@ services:
 
   # Receptor de alertas: imprime en su log cada notificación que envía Uptime Kuma.
   alertas:
-    image: mendhak/http-https-echo:latest
+    image: mendhak/http-https-echo:42
     logging: *logging
     environment:
       LOG_IGNORE_PATH: /ping
