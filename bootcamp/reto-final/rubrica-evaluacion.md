@@ -5,6 +5,13 @@
 Evaluación **formativa**: el reto no suma a la nota. Sirve para que el aprendiz y el instructor
 vean qué criterios del RAP están firmes antes del cierre y cuáles reforzar.
 
+<!-- uso-ia:inicio -->
+> [!IMPORTANT]
+> **Condición para evaluar:** la entrega incluye `USO-IA.md` completo, según la
+> [política de uso de IA](../../docs/uso-de-ia.md). Si falta, se devuelve sin nota y se puede corregir una vez. Ocultar
+> el uso de IA se trata como plagio. Declararlo no baja la nota.
+<!-- uso-ia:fin -->
+
 ## Criterios de evaluación y evidencias
 
 | Criterio | Misiones | Evidencia en el informe |
